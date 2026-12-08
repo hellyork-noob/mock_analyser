@@ -6,12 +6,15 @@ import { formatClock, timerDisplaySeconds, timerElapsed } from './studyMath';
 
 export type FocusSetup = { mode: 'focus' | 'break' | 'stopwatch'; minutes: string; selectedTask: string };
 
-function StopwatchTaskForm({ tasks, busy, onSaved }: { tasks: StudyTask[]; busy: boolean; onSaved: () => void }) {
+function StopwatchTaskForm({ tasks, busy, elapsed, onSaved }: { tasks: StudyTask[]; busy: boolean; elapsed: number; onSaved: () => void }) {
   const [taskId, setTaskId] = useState('');
   return <form className="study-timer-form" aria-label="Save stopwatch session" onSubmit={async event => {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    if (await saveStopwatch(taskId ? { taskId: Number(taskId) } : { title: String(fields.get('taskTitle') ?? '') })) onSaved();
+    const task = taskId ? { taskId: Number(taskId) } : {
+      title: String(fields.get('taskTitle') ?? ''), plannedMinutes: Number(fields.get('plannedMinutes')),
+    };
+    if (await saveStopwatch(task)) onSaved();
   }}>
     {tasks.length > 0 && <label>Task for this session
       <select value={taskId} onChange={event => setTaskId(event.target.value)}>
@@ -19,7 +22,11 @@ function StopwatchTaskForm({ tasks, busy, onSaved }: { tasks: StudyTask[]; busy:
         {tasks.map(task => <option key={task.id} value={task.id}>{task.title}{task.completed ? ' (completed)' : ''}</option>)}
       </select>
     </label>}
-    {!taskId && <label>Task name<input name="taskTitle" required maxLength={160} placeholder="e.g. Revise vocabulary"/></label>}
+    {!taskId && <>
+      <label>Task name<input name="taskTitle" required maxLength={160} placeholder="e.g. Revise vocabulary"/></label>
+      <label>Planned minutes<input name="plannedMinutes" type="number" min="1" max={maximumTimerMinutes.focus} required
+        defaultValue={Math.max(1, Math.min(maximumTimerMinutes.focus, Math.ceil(elapsed / 60)))}/></label>
+    </>}
     <button className="primary" disabled={busy} type="submit">Save time &amp; complete task</button>
   </form>;
 }
@@ -58,13 +65,13 @@ export default function FocusTimerCard({ tasks, setup, onSetupChange, onSelectTa
       isStopwatch ? 'Start at zero and choose a task when you finish.' : 'Choose a task, settle in, and start.'}</p>
     {!timer && <div className="study-timer-start"><button className="primary" type="submit" form="focus-timer-form" disabled={!ready || busy}><Play size={16}/> {mode === 'stopwatch' ? 'Start stopwatch' : mode === 'focus' ? 'Start focus' : 'Start break'}</button></div>}
     {timer ? <>
-      {stopped ? <StopwatchTaskForm key={timer.token} tasks={tasks} busy={busy} onSaved={onSaved}/> : <div className="study-timer-controls">
+      {stopped ? <StopwatchTaskForm key={timer.token} tasks={tasks} busy={busy} elapsed={elapsed} onSaved={onSaved}/> : <div className="study-timer-controls">
         <button className="primary" type="button" disabled={busy} onClick={() => void toggleFocusPause()}>{timer.runningSince === null ? <Play size={16}/> : <Pause size={16}/>} {timer.runningSince === null ? 'Resume' : 'Pause'}</button>
         <button className="secondary" type="button" disabled={busy || (isStopwatch && elapsed < 1)} onClick={() => void (isStopwatch ? stopStopwatch() : save())}><Square size={14}/> {isStopwatch ? 'Finish' : timer.mode === 'focus' ? 'Finish & save' : 'End break'}</button>
       </div>}
       {!isStopwatch && <div className="study-progress" aria-hidden="true"><span style={{ width: `${progress}%` }}/></div>}
       <button className="study-text-button" type="button" disabled={busy} onClick={() => { if (confirm('Discard this timer without adding study time?')) void finishFocusTimer(true); }}>Discard timer</button>
-      <small className="muted">Only active focus time is saved. Paused time and breaks are excluded.</small>
+      <small className="muted">Linked tasks count their planned minutes. Independent sessions count active time.</small>
     </> : <form id="focus-timer-form" className="study-timer-form" onSubmit={event => {
       event.preventDefault();
       if (mode === 'stopwatch') void startFocusTimer({ mode });

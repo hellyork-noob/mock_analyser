@@ -1,4 +1,4 @@
-import type { FocusSession, FocusTimer } from '../../data/types';
+import type { FocusSession, FocusTimer, StudyTask } from '../../data/types';
 
 export function localDateKey(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -31,6 +31,37 @@ export function focusSecondsOnDay(sessions: FocusSession[], day: string): number
     return total + session.segments.reduce((sum, segment) =>
       sum + Math.max(0, Math.min(end, segment.end) - Math.max(start, segment.start)), 0);
   }, 0) / 1000);
+}
+
+export type StudyLogEntry = { session: FocusSession; task?: StudyTask; seconds: number; sessionIds: number[] };
+
+export function buildStudyLog(tasks: StudyTask[], sessions: FocusSession[]): StudyLogEntry[] {
+  const tasksById = new Map(tasks.map(task => [task.id, task]));
+  const linked = new Map<number, StudyLogEntry>();
+  const log: StudyLogEntry[] = [];
+  for (const session of sessions) {
+    if (session.seconds <= 0) continue;
+    const sessionIds = session.id === undefined ? [] : [session.id];
+    const taskId = session.taskId;
+    const task = taskId === undefined ? undefined : tasksById.get(taskId);
+    if (taskId === undefined || !task) {
+      log.push({ session, seconds: session.seconds, sessionIds });
+      continue;
+    }
+    const entry = linked.get(taskId);
+    if (entry) {
+      entry.sessionIds.push(...sessionIds);
+      if (session.startedAt > entry.session.startedAt) entry.session = session;
+    } else {
+      linked.set(taskId, { task, session, seconds: Math.round(task.estimatedMinutes * 60), sessionIds });
+    }
+  }
+  return [...log, ...linked.values()];
+}
+
+export function studyLogSecondsOnDay(entry: StudyLogEntry, day: string): number {
+  if (entry.task) return entry.task.date === day ? entry.seconds : 0;
+  return focusSecondsOnDay([entry.session], day);
 }
 
 export function formatStudyTime(seconds: number): string {

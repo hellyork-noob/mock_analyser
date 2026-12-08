@@ -5,7 +5,7 @@ import { localDateKey, timerElapsed } from './studyMath';
 import { taskEstimateSessions } from './taskCompletion';
 
 type StartOptions = { mode: 'focus' | 'break'; minutes: number; title: string; taskId?: number } | { mode: 'stopwatch' };
-type StopwatchTask = { taskId: number } | { title: string };
+type StopwatchTask = { taskId: number } | { title: string; plannedMinutes: number };
 export const maximumTimerMinutes = { focus: 1440, break: 240 } as const;
 type FocusState = {
   timer: FocusTimer | null;
@@ -55,8 +55,11 @@ export async function startFocusTimer(options: StartOptions) {
         durationSeconds: Math.round(minutes * 60),
       };
     }
-    await db.transaction('rw', db.focusTimers, async () => {
+    await db.transaction('rw', [db.focusTimers, db.studyTasks], async () => {
       if (await db.focusTimers.get('active')) throw new Error('A timer is already active. Resume or finish it first.');
+      if (timer.taskId !== undefined && !await db.studyTasks.get(timer.taskId)) {
+        throw new Error('That task no longer exists. Choose another task.');
+      }
       await db.focusTimers.add(timer);
     });
     useFocusStore.setState({ timer, now, notice: '' });
@@ -124,9 +127,12 @@ export async function saveStopwatch(task: StopwatchTask): Promise<boolean> {
       } else {
         title = task.title.trim();
         if (!title || title.length > 160) throw new Error('Enter a task name of up to 160 characters.');
+        if (!Number.isInteger(task.plannedMinutes) || task.plannedMinutes < 1 || task.plannedMinutes > maximumTimerMinutes.focus) {
+          throw new Error(`Enter planned minutes between 1 and ${maximumTimerMinutes.focus}.`);
+        }
         taskId = await db.studyTasks.add({
           title, date: localDateKey(new Date(timer.stoppedAt)),
-          estimatedMinutes: Math.max(1, Math.min(1440, Math.ceil(seconds / 60))),
+          estimatedMinutes: task.plannedMinutes,
           priority: 'normal', completed: true, createdAt: timer.stoppedAt,
         });
       }
