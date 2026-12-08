@@ -49,3 +49,15 @@ test('saved task time reflects current planned minutes once on the task date', (
   assert.equal(log.reduce((sum, entry) => sum + studyLogSecondsOnDay(entry, '2026-11-17'), 0), 600);
   assert.equal(buildStudyLog([{ ...task, estimatedMinutes: 30 }], sessions).find(entry => entry.task)?.seconds, 1800);
 });
+
+test('sessions left behind by deleted tasks do not count in the focus log or totals', () => {
+  const day = '2026-11-18';
+  const start = at(day + 'T09:00:00');
+  const deletedTaskSession = { id: 1, taskId: 42, seconds: 10800, startedAt: start, segments: [{ start, end: start + 10800000 }] };
+  const deletedTaskEstimate = { id: 2, taskId: 43, seconds: 1800, startedAt: start, segments: [], estimatedForDate: day };
+  const independent = { id: 3, seconds: 600, startedAt: start, segments: [{ start, end: start + 600000 }] };
+  assert.deepEqual(buildStudyLog([], [deletedTaskSession, deletedTaskEstimate]), []);
+  const log = buildStudyLog([], [deletedTaskSession, deletedTaskEstimate, independent]);
+  assert.deepEqual(log.map(entry => entry.session.id), [3]);
+  assert.equal(log.reduce((sum, entry) => sum + studyLogSecondsOnDay(entry, day), 0), 600);
+});
