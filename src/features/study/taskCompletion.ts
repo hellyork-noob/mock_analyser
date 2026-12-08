@@ -6,6 +6,16 @@ export function taskEstimateSessions(taskId: number) {
   return db.focusSessions.where('token').equals(estimateToken(taskId));
 }
 
+export async function deleteTaskWithSessions(taskId: number) {
+  await db.transaction('rw', [db.studyTasks, db.focusSessions, db.focusTimers], async () => {
+    if ((await db.focusTimers.get('active'))?.taskId === taskId) {
+      throw new Error('Finish or discard this task’s active timer before deleting it.');
+    }
+    await db.focusSessions.filter(session => session.taskId === taskId).delete();
+    await db.studyTasks.delete(taskId);
+  });
+}
+
 export async function setTaskCompleted(taskId: number, completed: boolean) {
   await db.transaction('rw', [db.studyTasks, db.focusSessions], async () => {
     const task = await db.studyTasks.get(taskId);
