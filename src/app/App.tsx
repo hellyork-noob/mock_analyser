@@ -53,6 +53,7 @@ export default function App() {
         "--text": colors.text,
         "--accentbg": `${colors.accent}1c`,
         "--ui-focus": `${colors.accent}40`,
+        "--study-week-extra": preferences.studyExtraColors[resolvedTheme],
     } as CSSProperties;
     return (<div className={"app " + resolvedTheme + (compact ? " compact" : "")} data-glass-performance={glass.performance} data-density={preferences.density} style={appearanceStyle}>
       {dbError && (<div role="alert" style={{
