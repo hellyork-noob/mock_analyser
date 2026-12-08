@@ -43,11 +43,13 @@ export function buildStudyLog(tasks: StudyTask[], sessions: FocusSession[]): Stu
     if (session.seconds <= 0) continue;
     const sessionIds = session.id === undefined ? [] : [session.id];
     const taskId = session.taskId;
-    const task = taskId === undefined ? undefined : tasksById.get(taskId);
-    if (taskId === undefined || !task) {
+    if (taskId === undefined) {
       log.push({ session, seconds: session.seconds, sessionIds });
       continue;
     }
+    // Older versions could delete a task without deleting its saved sessions.
+    const task = tasksById.get(taskId);
+    if (!task) continue;
     const entry = linked.get(taskId);
     if (entry) {
       entry.sessionIds.push(...sessionIds);
