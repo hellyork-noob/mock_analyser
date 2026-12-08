@@ -39,12 +39,14 @@ export type Appearance = {
   textTone: 'neutral' | 'cool' | 'warm' | 'custom';
   customTextDark: string;
   customTextLight: string;
+  studyExtraColors: Record<ResolvedTheme, string>;
   glass: Record<ResolvedTheme, GlassSettings>;
   density: 'comfortable' | 'compact';
 };
 export const defaultAppearance: Appearance = {
   accent: 'blue', customAccent: '#679cff', textTone: 'neutral',
   customTextDark: '#edf0f5', customTextLight: '#202531', glass: defaultGlass, density: 'comfortable',
+  studyExtraColors: { dark: '#45c779', light: '#198446' },
 };
 export const accentPresets = {
   blue: ['#82aaff', '#295cba'], violet: ['#b59bff', '#7042b5'],
@@ -125,6 +127,10 @@ export function normalizeAppearance(value: unknown): Appearance {
     textTone: ['neutral', 'cool', 'warm', 'custom'].includes(input.textTone ?? '') ? input.textTone! : defaultAppearance.textTone,
     customTextDark: isHex(input.customTextDark) ? input.customTextDark : defaultAppearance.customTextDark,
     customTextLight: isHex(input.customTextLight) ? input.customTextLight : defaultAppearance.customTextLight,
+    studyExtraColors: {
+      dark: isHex(input.studyExtraColors?.dark) ? input.studyExtraColors.dark : defaultAppearance.studyExtraColors.dark,
+      light: isHex(input.studyExtraColors?.light) ? input.studyExtraColors.light : defaultAppearance.studyExtraColors.light,
+    },
     glass: { dark: normalizeGlass(input.glass, 'dark'), light: normalizeGlass(input.glass, 'light') },
     density: input.density === 'compact' ? 'compact' : 'comfortable',
   };
