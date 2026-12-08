@@ -116,7 +116,7 @@
 .glass-slider { display: grid; gap: 8px; font-size: 12px; }
 .glass-slider span { display: flex; justify-content: space-between; gap: 8px; }
 .glass-slider output { color: var(--muted); font-variant-numeric: tabular-nums; }
-.app .glass-slider input { width: 100%; padding: 0; accent-color: var(--accent); }
+.app .glass-slider input { width: 100%; margin: 0; padding: 0; accent-color: var(--accent); }
 .glass-advanced { padding: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .glass-advanced summary { cursor: pointer; font-weight: 600; }
 .glass-advanced .glass-sliders, .glass-performance { margin-top: 14px; }
