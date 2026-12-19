@@ -1,10 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { CircleAlert, LoaderCircle } from 'lucide-react';
+import { AppDialogsProvider } from '../components/AppDialogs';
 import { useUI } from "./uiStore";
 import { useWorkspaceData } from "./useWorkspaceData";
 import Sidebar from "./Sidebar";
+import GlassNavigation from "./GlassNavigation";
+import { SelectedExamControl } from "./WorkspaceControls";
 import { useAppearance } from "./appearanceStore";
 import { appearanceColors, glassVariables } from "./appearance";
-import { useResolvedTheme } from "./useResolvedTheme";
+import { useMediaPreference, useResolvedTheme } from "./useResolvedTheme";
+import { useLiquidGlassHover } from "./useLiquidGlassHover";
 import FocusTimerController from "../features/study/FocusTimerController";
 import FocusTimerIndicator from "../features/study/FocusTimerIndicator";
 import QuickTaskDialog from "../features/study/QuickTaskDialog";
@@ -19,13 +24,13 @@ const CountdownBoard = lazy(() => import('../features/countdown/CountdownBoard')
 const PlaylistBoard = lazy(() => import('../features/playlists/PlaylistBoard').then(module => ({ default: module.PlaylistBoard })));
 export default function App() {
     const { view, theme, compact, setView, exam, setExam, setSettingsSection, } = useUI();
-    const { mocks, exams, playlists, customProfiles, tasks, goals, sessions, reload, dbReady, dbError } = useWorkspaceData();
+    const { mocks, exams, playlists, customProfiles, tasks, sessions, reload, dbReady, dbError } = useWorkspaceData();
     const [studyDay, setStudyDay] = useState(localDateKey);
     const [quickTaskOpen, setQuickTaskOpen] = useState(false);
     useEffect(() => {
         function handleQuickTask(event: KeyboardEvent) {
             if (event.repeat || event.isComposing || event.defaultPrevented || !event.altKey || !event.shiftKey ||
-                event.ctrlKey || event.metaKey || event.code !== 'KeyQ' || document.querySelector('.modal-layer')) return;
+                event.ctrlKey || event.metaKey || event.code !== 'KeyQ' || document.querySelector('.modal-layer, dialog[open]')) return;
             event.preventDefault();
             if (dbReady) setQuickTaskOpen(true);
         }
@@ -44,8 +49,12 @@ export default function App() {
     }, [availableExams, exam, setExam, dbReady]);
     const resolvedTheme = useResolvedTheme(theme);
     const preferences = useAppearance(state => state.preferences);
+    const reducedMotion = useMediaPreference('(prefers-reduced-motion: reduce)') || preferences.reducedMotion;
+    const reducedTransparency = useMediaPreference('(prefers-reduced-transparency: reduce)') || preferences.reducedTransparency;
     const colors = appearanceColors(preferences, resolvedTheme);
     const glass = preferences.glass[resolvedTheme];
+    const appRef = useRef<HTMLDivElement>(null);
+    useLiquidGlassHover(appRef, glass.material === 'liquid' && !reducedMotion && !reducedTransparency);
     const appearanceStyle = {
         ...glassVariables(glass),
         "--accent": colors.accent,
@@ -55,44 +64,32 @@ export default function App() {
         "--ui-focus": `${colors.accent}40`,
         "--study-week-extra": preferences.studyExtraColors[resolvedTheme],
     } as CSSProperties;
-    return (<div className={"app " + resolvedTheme + (compact ? " compact" : "")} data-glass-performance={glass.performance} data-density={preferences.density} style={appearanceStyle}>
-      {dbError && (<div role="alert" style={{
-                position: "fixed",
-                top: 12,
-                left: "20%",
-                right: 12,
-                zIndex: 9999,
-                padding: 16,
-                background: "#7f1d1d",
-                color: "white",
-                borderRadius: 10,
-            }}>
-          Database could not be loaded: {dbError}. Do not add new records. Check
-          browser storage and your backup.
-        </div>)}
-      {!dbReady && !dbError && (<div role="status" style={{
-                position: "fixed",
-                top: 12,
-                right: 12,
-                zIndex: 9999,
-                padding: 10,
-                background: "#1e293b",
-                color: "white",
-                borderRadius: 8,
-            }}>
-          Loading saved records…
-        </div>)}
+    const examControl = preferences.navigation === 'glass' ? <SelectedExamControl availableExams={availableExams}/> : undefined;
+    return (<div ref={appRef} className={"app " + resolvedTheme + (compact && preferences.navigation === 'sidebar' ? " compact" : "")} data-navigation={preferences.navigation} data-glass-material={glass.material} data-glass-performance={glass.performance} data-density={preferences.density}
+      data-reduced-motion={reducedMotion || undefined} data-reduced-transparency={reducedTransparency || undefined} style={appearanceStyle}>
+      <AppDialogsProvider>
+      {dbError && <div className="app-notice app-notice-error" role="alert">
+        <CircleAlert size={18} aria-hidden="true"/>
+        <span>Database could not be loaded: {dbError}. Check browser storage and your backup before adding records.</span>
+      </div>}
+      {!dbReady && !dbError && <div className="app-notice" role="status">
+        <LoaderCircle className="app-loading-icon" size={17} aria-hidden="true"/> Loading saved records…
+      </div>}
       <FocusTimerController onSaved={reload}/>
-      <FocusTimerIndicator theme={resolvedTheme} accent={colors.accent} onAccent={colors.onAccent}/>
-      <Sidebar availableExams={availableExams} quickTaskEnabled={dbReady} onQuickTask={() => setQuickTaskOpen(true)}/>
+      <FocusTimerIndicator theme={resolvedTheme} accent={colors.accent} onAccent={colors.onAccent} glass={glass} reducedTransparency={reducedTransparency}/>
+      {preferences.navigation === 'glass'
+        ? <GlassNavigation quickTaskEnabled={dbReady} onQuickTask={() => setQuickTaskOpen(true)}/>
+        : <Sidebar availableExams={availableExams} quickTaskEnabled={dbReady} onQuickTask={() => setQuickTaskOpen(true)}/>}
       {quickTaskOpen && <QuickTaskDialog day={view === 'Study Planner' ? studyDay : localDateKey()}
         onClose={() => setQuickTaskOpen(false)} onSaved={() => { setQuickTaskOpen(false); reload(); }}/>}
       <TaskReminders tasks={tasks} onChange={reload} onOpen={day => { setStudyDay(day); setView('Study Planner'); }}/>
       <main aria-label={view} className={view === "Study Planner" ? "study-workspace" : undefined}>
         <section className="content">
-    <Suspense fallback={<div className="panel" role="status">Loading page?</div>}>
+    <Suspense fallback={<div className="panel app-page-loader" role="status"><LoaderCircle className="app-loading-icon" size={17} aria-hidden="true"/> Loading page…</div>}>
           {view === "Analytics" &&
-            (exam ? (<AnalyticsPage mocks={mocks} exam={exam} profile={customProfiles.find((p) => p.key === exam)} onAdd={() => setView("Add Mock")}/>) : (<div className="panel p5-empty-start">
+            (exam ? (<AnalyticsPage mocks={mocks} exam={exam} profile={customProfiles.find((p) => p.key === exam)}
+              examControl={examControl}
+              onAdd={() => setView("Add Mock")}/>) : (<div className="panel p5-empty-start">
                 <h3>No exams configured</h3>
                 <p>
                   Create your first exam and tier in Settings to begin analyzing
@@ -104,24 +101,27 @@ export default function App() {
               </div>))}
           {view === "Add Mock" &&
             (exam && customProfiles.some(profile => profile.key === exam) ? (<>
-                <MockForm key={exam} exam={exam} custom={customProfiles.find((p) => p.key === exam)} onSave={reload} onDone={() => setView("Mock History")}/>
+                <MockForm key={exam} exam={exam} custom={customProfiles.find((p) => p.key === exam)}
+                  examControl={examControl} onSave={reload} onDone={() => setView("Mock History")}/>
               </>) : (<div className="panel p5-empty-start">
                 <h3>Create an exam first</h3>
                 <p>
                   Configure sections, questions, marking and duration in
                   Settings.
                 </p>
+                {examControl}
                 <button className="primary" onClick={() => setView("Settings")}>
                   Create an exam
                 </button>
               </div>))}{" "}
-          {view === "Mock History" && (<HistoryPage mocks={mocks} exam={exam} customProfiles={customProfiles} reload={reload}/>)}
+          {view === "Mock History" && (<HistoryPage mocks={mocks} exam={exam} customProfiles={customProfiles} examControl={examControl} reload={reload}/>)}
           {view === "Exam Countdown" && (<CountdownBoard exams={exams} onChange={reload}/>)}{" "}
           {view === "Study Playlist" && (<PlaylistBoard playlists={playlists} onChange={reload}/>)}
-          {view === "Study Planner" && <StudyPlannerPage day={studyDay} onDayChange={setStudyDay} tasks={tasks} goals={goals} sessions={sessions} onChange={reload}/>}
+          {view === "Study Planner" && <StudyPlannerPage day={studyDay} onDayChange={setStudyDay} tasks={tasks} sessions={sessions} onChange={reload}/>}
           {view === "Settings" && (<SettingsPage mocks={mocks} customProfiles={customProfiles} reload={reload}/>)}
     </Suspense>
         </section>
       </main>
+      </AppDialogsProvider>
     </div>);
 }
